@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calculadora Penal - Brooklyn RP</title>
+<style>
+:root{
+  --bg:#0f0f13;
+  --card:#111217;
+  --accent:#4da6ff;
+  --muted:#9aa6b2;
+  --glass: rgba(255,255,255,0.03);
+}
+html,body{height:100%;margin:0;font-family:Arial,Helvetica,sans-serif;background:linear-gradient(180deg,#07070a 0%, #0f0f13 100%);color:#e6eef6}
+.container{max-width:1100px;margin:28px auto;padding:20px;}
+header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+h1{font-size:22px;margin:0;color:var(--accent);text-align:center}
+.card{background:var(--card);padding:16px;border-radius:10px;box-shadow:0 6px 30px rgba(0,0,0,0.5);margin-top:16px}
+input,select,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);background:var(--glass);color:inherit}
+.crimes-list{max-height:520px;overflow:auto;padding-right:6px}
+.crime{display:flex;justify-content:space-between;align-items:center;padding:10px;border-bottom:1px solid rgba(255,255,255,0.02)}
+button{background:var(--accent);border:none;padding:10px 12px;border-radius:8px;font-weight:700;cursor:pointer;margin-top:12px}
+button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted)}
+#resultado{margin-top:12px;padding:12px;border-radius:8px;background:#0b0b0d;color:#dff1ff}
+.meta{display:flex;gap:8px;flex-wrap:wrap}
+.small{width:48%}
+@media(max-width:900px){.small{width:100%}}
+.category-pill{display:inline-block;padding:4px 8px;border-radius:6px;background:rgba(255,255,255,0.03);margin-left:8px;font-size:12px;color:var(--muted)}
+.footer{margin-top:12px;color:var(--muted);font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Calculadora Penal — Brooklyn RP</h1>
+
+  <div class="card">
+    <label for="busca"><strong>Pesquisar</strong></label>
+    <input id="busca" placeholder="Pesquisar crime ou categoria..." onkeyup="filtrarCrimes()">
+    <div class="meta" style="margin-top:8px">
+      <select id="categoriaFilter" onchange="filtrarPorCategoria()" class="small">
+        <option value="todas">Mostrar todas as categorias</option>
+        <option value="Leve">Leve</option>
+        <option value="Médio">Médio</option>
+        <option value="Grave">Grave</option>
+        <option value="Trânsito">Trânsito</option>
+        <option value="Patrimônio">Patrimônio</option>
+        <option value="Administração Pública">Administração Pública</option>
+        <option value="Cibernético">Cibernético</option>
+        <option value="Organizado">Organizado</option>
+      </select>
+
+      <select id="reducoes" class="small">
+        <option value="none">Nenhuma Redução</option>
+        <option value="primario">Réu Primário (-15%)</option>
+        <option value="confesso">Réu Confesso (-25%)</option>
+        <option value="colaborador">Colaborador (-40%)</option>
+      </select>
+
+      <select id="acrescimos" class="small">
+        <option value="none">Sem acréscimo</option>
+        <option value="reincidente">Reincidente (+20%)</option>
+        <option value="organizacao">Crime em Organização (+15%)</option>
+        <option value="resistencia">Resistência (+10%)</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin:0 0 8px 0">Lista de Crimes</h2>
+    <div id="crimes-list" class="crimes-list" aria-live="polite"></div>
+
+    <div class="meta" style="margin-top:12px">
+      <button onclick="calcular()">Calcular Penalidade</button>
+      <button class="ghost" onclick="limparSelecao()">Limpar</button>
+      <button class="ghost" onclick="selecionarGravidade('Grave')">Selecionar crimes GRAVES</button>
+    </div>
+
+    <div id="resultado" style="display:none"></div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin:0 0 8px 0">Relatório / Ações</h2>
+    <input id="policial" placeholder="Nome do Policial">
+    <input id="suspeito" placeholder="Nome do Suspeito">
+    <input id="rg" placeholder="RG / Identificação">
+    <div class="meta">
+      <input id="local" placeholder="Local do Ocorrido" class="small">
+      <input id="datahora" placeholder="Data e Hora (ex: 2025-11-14 20:00)" class="small">
+    </div>
+
+    <div class="meta" style="margin-top:10px">
+      <button onclick="gerarPDF()">Gerar PDF</button>
+      <button class="ghost" onclick="copiarResultado()">Copiar Resultado</button>
+      <button class="ghost" onclick="exportJSON()">Exportar JSON</button>
+    </div>
+
+    <div class="footer">Brooklyn RP — Ferramenta oficial • Use com responsabilidade</div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+/* Expanded crime list (option B) */
+const crimes = [
+  // LEVES
+  { nome: "Desacato", meses: 5, multa: 3000, categoria: "Leve" },
+  { nome: "Ameaça", meses: 10, multa: 5000, categoria: "Leve" },
+  { nome: "Direção Perigosa", meses: 8, multa: 4000, categoria: "Leve" },
+  { nome: "Desobediência", meses: 6, multa: 3000, categoria: "Leve" },
+  { nome: "Perturbação da Ordem", meses: 4, multa: 2000, categoria: "Leve" },
+  { nome: "Fuga a Pé", meses: 6, multa: 2500, categoria: "Leve" },
+  { nome: "Uso de Máscara em Local Proibido", meses: 5, multa: 2000, categoria: "Leve" },
+
+  // MÉDIOS
+  { nome: "Porte Ilegal de Arma", meses: 20, multa: 15000, categoria: "Médio" },
+  { nome: "Evasão Policial", meses: 25, multa: 10000, categoria: "Médio" },
+  { nome: "Associação Criminosa", meses: 20, multa: 20000, categoria: "Médio" },
+  { nome: "Lesão Corporal", meses: 18, multa: 9000, categoria: "Médio" },
+  { nome: "Receptação", meses: 22, multa: 15000, categoria: "Médio" },
+  { nome: "Fraude", meses: 15, multa: 20000, categoria: "Médio" },
+  { nome: "Estelionato", meses: 12, multa: 15000, categoria: "Médio" },
+  { nome: "Extorsão", meses: 25, multa: 25000, categoria: "Médio" },
+  { nome: "Dano ao Patrimônio Público", meses: 15, multa: 10000, categoria: "Médio" },
+
+  // GRAVES
+  { nome: "Tráfico de Drogas", meses: 35, multa: 30000, categoria: "Grave" },
+  { nome: "Tráfico de Armas", meses: 45, multa: 60000, categoria: "Grave" },
+  { nome: "Tentativa de Homicídio", meses: 40, multa: 50000, categoria: "Grave" },
+  { nome: "Homicídio", meses: 60, multa: 100000, categoria: "Grave" },
+  { nome: "Sequestro", meses: 50, multa: 80000, categoria: "Grave" },
+  { nome: "Latrocínio", meses: 70, multa: 120000, categoria: "Grave" },
+  { nome: "Terrorismo", meses: 100, multa: 150000, categoria: "Grave" },
+  { nome: "Formação de Quadrilha Armada", meses: 55, multa: 90000, categoria: "Grave" },
+
+  // TRÂNSITO
+  { nome: "Alta Velocidade", meses: 5, multa: 3000, categoria: "Trânsito" },
+  { nome: "Corrida Ilegal", meses: 20, multa: 20000, categoria: "Trânsito" },
+  { nome: "Dirigir Embriagado", meses: 15, multa: 10000, categoria: "Trânsito" },
+  { nome: "Fuga com Veículo", meses: 20, multa: 15000, categoria: "Trânsito" },
+  { nome: "Direção Homicida", meses: 35, multa: 30000, categoria: "Trânsito" },
+
+  // ADMINISTRAÇÃO PÚBLICA
+  { nome: "Corrupção", meses: 40, multa: 80000, categoria: "Administração Pública" },
+  { nome: "Suborno", meses: 20, multa: 40000, categoria: "Administração Pública" },
+  { nome: "Falsidade Ideológica", meses: 25, multa: 30000, categoria: "Administração Pública" },
+  { nome: "Obstrução de Justiça", meses: 30, multa: 35000, categoria: "Administração Pública" },
+
+  // PATRIMÔNIO
+  { nome: "Roubo", meses: 25, multa: 20000, categoria: "Patrimônio" },
+  { nome: "Furto", meses: 10, multa: 8000, categoria: "Patrimônio" },
+  { nome: "Invasão de Propriedade", meses: 12, multa: 7000, categoria: "Patrimônio" },
+  { nome: "Arrombamento", meses: 18, multa: 15000, categoria: "Patrimônio" },
+  { nome: "Explosão de Caixa Eletrônico", meses: 45, multa: 70000, categoria: "Patrimônio" },
+
+  // CRIMES CIBERNÉTICOS
+  { nome: "Hackeamento", meses: 35, multa: 60000, categoria: "Cibernético" },
+  { nome: "Clonagem de Cartão", meses: 30, multa: 50000, categoria: "Cibernético" },
+  { nome: "Acesso Indevido a Sistema", meses: 25, multa: 40000, categoria: "Cibernético" },
+
+  // ORGANIZADOS
+  { nome: "Lavagem de Dinheiro", meses: 40, multa: 70000, categoria: "Organizado" },
+  { nome: "Chefão de Facção", meses: 80, multa: 150000, categoria: "Organizado" },
+  { nome: "Produção de Drogas", meses: 35, multa: 30000, categoria: "Organizado" },
+  { nome: "Venda Ilegal de Armamento", meses: 45, multa: 80000, categoria: "Organizado" },
+
+  // ADICIONAIS (EXPANSÃO)
+  { nome: "Contrabando", meses: 30, multa: 40000, categoria: "Organizado" },
+  { nome: "Corrupção Eletrônica", meses: 30, multa: 45000, categoria: "Cibernético" },
+  { nome: "Extorsão Virtual", meses: 25, multa: 30000, categoria: "Cibernético" },
+  { nome: "Crime Ambiental", meses: 20, multa: 20000, categoria: "Patrimônio" },
+  { nome: "Assalto a Banco (Grande)", meses: 60, multa: 120000, categoria: "Patrimônio" }
+];
+
+function renderList(){
+  let out = '';
+  crimes.forEach((c,i)=>{
+    out += `<div class="crime" data-cat="${c.categoria}"><label><input type="checkbox" id="crime${i}"> (${c.categoria}) ${c.nome}</label><span>${c.meses} meses | R$ ${c.multa.toLocaleString()}</span></div>`;
+  });
+  document.getElementById('crimes-list').innerHTML = out;
+}
+renderList();
+
+function filtrarCrimes(){const q=document.getElementById('busca').value.toLowerCase();document.querySelectorAll('.crime').forEach(e=>e.style.display=e.innerText.toLowerCase().includes(q)?'flex':'none');}
+function filtrarPorCategoria(){const cat=document.getElementById('categoriaFilter').value;document.querySelectorAll('.crime').forEach((e)=>e.style.display=(cat==='todas'||e.dataset.cat===cat)?'flex':'none');}
+function selecionarGravidade(g){document.querySelectorAll('.crime').forEach((e,i)=>{if(e.dataset.cat===g)document.getElementById('crime'+i).checked=true;});}
+
+function calcularReducao(total){
+  const r=document.getElementById('reducoes').value;
+  if(r==='primario')return total*0.85;
+  if(r==='confesso')return total*0.75;
+  if(r==='colaborador')return total*0.60;
+  return total;
+}
+function calcularAcrescimo(total){
+  const a=document.getElementById('acrescimos').value;
+  if(a==='reincidente')return total*1.20;
+  if(a==='organizacao')return total*1.15;
+  if(a==='resistencia')return total*1.10;
+  return total;
+}
+
+function calcular(){
+  let meses=0,multa=0,sel=[];
+  crimes.forEach((c,i)=>{ if(document.getElementById('crime'+i).checked){ meses+=c.meses; multa+=c.multa; sel.push(c); }});
+  if(sel.length===0){ const r=document.getElementById('resultado'); r.style.display='block'; r.innerHTML='<b>Nenhum crime selecionado.</b>'; return; }
+  const base=meses;
+  meses=calcularReducao(meses);
+  meses=calcularAcrescimo(meses);
+  meses=Math.round(meses);
+  const r=document.getElementById('resultado');
+  r.style.display='block';
+  r.innerHTML=`<h3>Resultado Final</h3><p><strong>Crimes:</strong> ${sel.map(s=>s.nome).join(', ')}</p><p><strong>Meses Base:</strong> ${base}</p><p><strong>Meses Ajustados:</strong> ${meses}</p><p><strong>Total da Multa:</strong> R$ ${multa.toLocaleString()}</p>`;
+}
+
+async function gerarPDF(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:'pt',format:'a4'});
+  const policial=document.getElementById('policial').value||'---';
+  const suspeito=document.getElementById('suspeito').value||'---';
+  const rg=document.getElementById('rg').value||'---';
+  const local=document.getElementById('local').value||'---';
+  const datahora=document.getElementById('datahora').value||new Date().toLocaleString();
+  // coletar selecionados
+  let sel=[]; crimes.forEach((c,i)=>{ if(document.getElementById('crime'+i).checked) sel.push(c); });
+  if(sel.length===0){ alert('Selecione crimes antes de gerar PDF'); return; }
+  let y=40;
+  doc.setFontSize(16); doc.setTextColor(20,120,180);
+  doc.text('Brooklyn RP — Relatório Penal',40,y); y+=22;
+  doc.setFontSize(11); doc.setTextColor(0); doc.text(`Policial: ${policial}`,40,y); doc.text(`Data/Hora: ${datahora}`,360,y); y+=16;
+  doc.text(`Suspeito: ${suspeito}`,40,y); doc.text(`RG: ${rg}`,360,y); y+=16;
+  doc.text(`Local: ${local}`,40,y); y+=18;
+  doc.text('Crimes:',40,y); y+=14;
+  sel.forEach(s=>{ const line=`- ${s.nome} — ${s.meses} meses — R$ ${s.multa.toLocaleString()}`; const split=doc.splitTextToSize(line,500); doc.text(split,40,y); y+=split.length*12; if(y>750){ doc.addPage(); y=40; }});
+  y+=8;
+  const base=sel.reduce((a,b)=>a+b.meses,0); const multa=sel.reduce((a,b)=>a+b.multa,0);
+  let meses=calcularReducao(base); meses=calcularAcrescimo(meses); meses=Math.round(meses);
+  doc.text(`Meses (base): ${base}`,40,y); y+=14;
+  doc.text(`Meses (ajustados): ${meses}`,40,y); y+=14;
+  doc.text(`Multa total: R$ ${multa.toLocaleString()}`,40,y);
+  doc.save(`relatorio_penal_${suspeito.replace(/\s+/g,'_') || 'sem_nome'}.pdf`);
+}
+
+function copiarResultado(){navigator.clipboard.writeText(document.getElementById('resultado').innerText); alert('Resultado copiado!');}
+function exportJSON(){ let sel=[]; crimes.forEach((c,i)=>{ if(document.getElementById('crime'+i).checked) sel.push(c); }); const payload={policial:document.getElementById('policial').value||null, suspeito:document.getElementById('suspeito').value||null, rg:document.getElementById('rg').value||null, local:document.getElementById('local').value||null, datahora:document.getElementById('datahora').value||new Date().toISOString(), crimes:sel}; const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='relatorio_penal.json'; a.click(); URL.revokeObjectURL(url);}
+</script>
+</body>
+</html>
